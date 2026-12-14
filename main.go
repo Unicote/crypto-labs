@@ -12,6 +12,7 @@ import (
 
 	"github.com/ariollex/crypto/algorithms/deal"
 	"github.com/ariollex/crypto/algorithms/des"
+	"github.com/ariollex/crypto/algorithms/rc5"
 	"github.com/ariollex/crypto/algorithms/rijndael"
 	"github.com/ariollex/crypto/algorithms/rsa"
 	"github.com/ariollex/crypto/algorithms/serpent"
@@ -43,9 +44,11 @@ type FileCipher interface {
 type cipherOptions struct {
 	encrypt, decrypt                     bool
 	wiener, rsaAttack                    bool
+	keySpecified                         bool
 	modeName, paddingName, keyHex, ivHex string
 	rsaN, rsaD, rsaE                     string
 	blockBits                            int
+	rc5WordBits, rc5Rounds               int
 	gfModulus                            uint
 }
 
@@ -56,6 +59,7 @@ var algorithms = map[string]func(cipherOptions) (FileCipher, error){
 	"DEAL": func(options cipherOptions) (FileCipher, error) {
 		return newSymmetricFileCipher(deal.NewDEAL(), defaultKey128, options)
 	},
+	"RC5":      newRC5FileCipher,
 	"Rijndael": newRijndaelFileCipher,
 	"RSA":      newRSAFileCipher,
 	"Serpent": func(options cipherOptions) (FileCipher, error) {
@@ -77,11 +81,13 @@ func main() {
 	wiener := flag.Bool("wiener", false, "generate a small odd d for a demonstration modulus")
 	modeName := flag.String("mode", "CBC", "cipher mode: ECB, CBC, PCBC, CFB, OFB, CTR, RandomDelta")
 	paddingName := flag.String("pad", "PKCS7", "padding: Zeros, ANSIX923, PKCS7, ISO10126")
-	algorithmName := flag.String("alg", "DES", "algorithm: DES, DEAL, RSA, Rijndael or Serpent")
-	keyHex := flag.String("key", "", "key in hex (DES: 8 bytes; DEAL, Rijndael and Serpent: 16, 24 or 32 bytes, default 000102030405060708090a0b0c0d0e0f)")
+	algorithmName := flag.String("alg", "DES", "algorithm: DES, DEAL, RSA, Rijndael, Serpent or RC5")
+	keyHex := flag.String("key", "", "key in hex (DES: 8 bytes; DEAL, Rijndael and Serpent: 16, 24 or 32 bytes; RC5: 0 to 255 bytes)")
 	ivHex := flag.String("iv", "", "initialization vector in hex, one block (default: 0123456789abcdef repeated to the block size)")
 	blockBits := flag.Int("block-bits", 128, "Rijndael block size in bits: 128, 192 or 256")
 	gfModulus := flag.Uint("gf-modulus", uint(rijndael.AESModulus), "Rijndael modulus in decimal or hex with 0x prefix")
+	rc5WordBits := flag.Int("rc5-word-bits", rc5.DefaultWordBits, "RC5 word size in bits: 16, 32 or 64")
+	rc5Rounds := flag.Int("rc5-rounds", rc5.DefaultRounds, "RC5 round count: 0 to 255")
 	rsaN := flag.String("rsa-n", "", "RSA modulus in decimal for -decrypt or -wiener")
 	rsaD := flag.String("rsa-d", "", "RSA private exponent in decimal for decryption")
 	rsaE := flag.String("rsa-e", "", "RSA public exponent in decimal for encryption")
@@ -95,11 +101,18 @@ func main() {
 		modeName: *modeName, paddingName: *paddingName,
 		keyHex: *keyHex, ivHex: *ivHex,
 		rsaN: *rsaN, rsaD: *rsaD,
-		rsaE:      *rsaE,
-		rsaAttack: *rsaAttack,
-		blockBits: *blockBits,
-		gfModulus: *gfModulus,
+		rsaE:        *rsaE,
+		rsaAttack:   *rsaAttack,
+		blockBits:   *blockBits,
+		gfModulus:   *gfModulus,
+		rc5WordBits: *rc5WordBits,
+		rc5Rounds:   *rc5Rounds,
 	}
+	flag.Visit(func(option *flag.Flag) {
+		if option.Name == "key" {
+			options.keySpecified = true
+		}
+	})
 	if err := run(*algorithmName, options); err != nil {
 		_, err = fmt.Fprintln(os.Stderr, "error:", err)
 		if err != nil {
@@ -179,13 +192,27 @@ func newRijndaelFileCipher(options cipherOptions) (FileCipher, error) {
 	return newSymmetricFileCipher(algorithm, defaultKey128, options)
 }
 
+func newRC5FileCipher(options cipherOptions) (FileCipher, error) {
+	algorithm, err := rc5.NewRC5(options.rc5WordBits, options.rc5Rounds)
+	if err != nil {
+		return nil, err
+	}
+	defaultKey := defaultKey128
+	if options.keySpecified {
+		defaultKey = ""
+	}
+	return newSymmetricFileCipher(algorithm, defaultKey, options)
+}
+
 func newSymmetricFileCipher(algorithm cipher.SymmetricAlgorithm, defaultKey string, options cipherOptions) (FileCipher, error) {
 	keyHex, ivHex := options.keyHex, options.ivHex
 	if keyHex == "" {
 		keyHex = defaultKey
 	}
 	if ivHex == "" {
-		ivHex = strings.Repeat("0123456789abcdef", algorithm.BlockSize()/8)
+		const ivPattern = "0123456789abcdef"
+		hexSize := 2 * algorithm.BlockSize()
+		ivHex = strings.Repeat(ivPattern, (hexSize+len(ivPattern)-1)/len(ivPattern))[:hexSize]
 	}
 	mode, ok := modeNames[options.modeName]
 	if !ok {
