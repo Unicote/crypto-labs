@@ -14,6 +14,7 @@ import (
 	"github.com/ariollex/crypto/algorithms/des"
 	"github.com/ariollex/crypto/algorithms/rijndael"
 	"github.com/ariollex/crypto/algorithms/rsa"
+	"github.com/ariollex/crypto/algorithms/serpent"
 	"github.com/ariollex/crypto/attacks/wiener"
 	"github.com/ariollex/crypto/internal/cipher"
 	"github.com/ariollex/crypto/internal/cipher/modes"
@@ -57,6 +58,13 @@ var algorithms = map[string]func(cipherOptions) (FileCipher, error){
 	},
 	"Rijndael": newRijndaelFileCipher,
 	"RSA":      newRSAFileCipher,
+	"Serpent": func(options cipherOptions) (FileCipher, error) {
+		algorithm, err := serpent.NewSerpent()
+		if err != nil {
+			return nil, err
+		}
+		return newSymmetricFileCipher(algorithm, defaultKey128, options)
+	},
 }
 
 var paddingNames = map[string]paddings.Mode{
@@ -69,8 +77,8 @@ func main() {
 	wiener := flag.Bool("wiener", false, "generate a small odd d for a demonstration modulus")
 	modeName := flag.String("mode", "CBC", "cipher mode: ECB, CBC, PCBC, CFB, OFB, CTR, RandomDelta")
 	paddingName := flag.String("pad", "PKCS7", "padding: Zeros, ANSIX923, PKCS7, ISO10126")
-	algorithmName := flag.String("alg", "DES", "algorithm: DES, DEAL, RSA or Rijndael")
-	keyHex := flag.String("key", "", "key in hex (DES: 8 bytes; DEAL and Rijndael: 16, 24 or 32 bytes, default 000102030405060708090a0b0c0d0e0f)")
+	algorithmName := flag.String("alg", "DES", "algorithm: DES, DEAL, RSA, Rijndael or Serpent")
+	keyHex := flag.String("key", "", "key in hex (DES: 8 bytes; DEAL, Rijndael and Serpent: 16, 24 or 32 bytes, default 000102030405060708090a0b0c0d0e0f)")
 	ivHex := flag.String("iv", "", "initialization vector in hex, one block (default: 0123456789abcdef repeated to the block size)")
 	blockBits := flag.Int("block-bits", 128, "Rijndael block size in bits: 128, 192 or 256")
 	gfModulus := flag.Uint("gf-modulus", uint(rijndael.AESModulus), "Rijndael modulus in decimal or hex with 0x prefix")
