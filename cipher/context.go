@@ -22,6 +22,26 @@ type BytesResult struct {
 	Err  error
 }
 
+type Mode = modes.Mode
+type Padding = paddings.Mode
+
+const (
+	ECB         = modes.ECB
+	CBC         = modes.CBC
+	PCBC        = modes.PCBC
+	CFB         = modes.CFB
+	OFB         = modes.OFB
+	CTR         = modes.CTR
+	RandomDelta = modes.RandomDelta
+)
+
+const (
+	Zeros    = paddings.Zeros
+	ANSIX923 = paddings.ANSIX923
+	PKCS7    = paddings.PKCS7
+	ISO10126 = paddings.ISO10126
+)
+
 // region Options
 
 type ContextOption func(*contextConfig) error

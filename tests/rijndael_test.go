@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/ariollex/crypto/algorithms/rijndael"
-	"github.com/ariollex/crypto/internal/cipher"
 	"github.com/ariollex/crypto/internal/cipher/modes"
+	"github.com/ariollex/crypto/cipher"
 	"github.com/ariollex/crypto/internal/cipher/paddings"
 )
 
