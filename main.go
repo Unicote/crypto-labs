@@ -17,8 +17,8 @@ import (
 	"github.com/ariollex/crypto/algorithms/rsa"
 	"github.com/ariollex/crypto/algorithms/serpent"
 	"github.com/ariollex/crypto/attacks/wiener"
-	"github.com/ariollex/crypto/internal/cipher"
 	"github.com/ariollex/crypto/internal/cipher/modes"
+	"github.com/ariollex/crypto/cipher"
 	"github.com/ariollex/crypto/internal/cipher/paddings"
 	"github.com/ariollex/crypto/internal/numtheory"
 )

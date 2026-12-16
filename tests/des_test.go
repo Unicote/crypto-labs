@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/ariollex/crypto/algorithms/des"
-	"github.com/ariollex/crypto/internal/cipher"
+	"github.com/ariollex/crypto/cipher"
 )
 
 func decodeHex(t *testing.T, value string) []byte {

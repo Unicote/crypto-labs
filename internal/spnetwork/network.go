@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ariollex/crypto/internal/cipher"
+	"github.com/ariollex/crypto/cipher"
 )
 
 var (

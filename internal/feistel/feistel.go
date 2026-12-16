@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/ariollex/crypto/internal/bitops"
-	"github.com/ariollex/crypto/internal/cipher"
+	"github.com/ariollex/crypto/cipher"
 )
 
 var (

@@ -7,7 +7,7 @@ import (
 	"io"
 	"math/big"
 
-	"github.com/ariollex/crypto/internal/cipher"
+	"github.com/ariollex/crypto/cipher"
 	"github.com/ariollex/crypto/internal/numtheory"
 	"github.com/ariollex/crypto/internal/primality"
 )

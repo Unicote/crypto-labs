@@ -6,7 +6,7 @@ import (
 	"math/bits"
 
 	"github.com/ariollex/crypto/internal/bitops"
-	"github.com/ariollex/crypto/internal/cipher"
+	"github.com/ariollex/crypto/cipher"
 	"github.com/ariollex/crypto/internal/spnetwork"
 )
 
