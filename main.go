@@ -12,6 +12,7 @@ import (
 
 	"github.com/ariollex/crypto/algorithms/deal"
 	"github.com/ariollex/crypto/algorithms/des"
+	"github.com/ariollex/crypto/algorithms/rijndael"
 	"github.com/ariollex/crypto/algorithms/rsa"
 	"github.com/ariollex/crypto/attacks/wiener"
 	"github.com/ariollex/crypto/internal/cipher"
@@ -21,10 +22,11 @@ import (
 )
 
 const (
-	samplesDir   = "tests/testdata"
-	encryptedDir = "out/encrypted"
-	decryptedDir = "out/decrypted"
-	encryptedExt = ".enc"
+	samplesDir    = "tests/testdata"
+	encryptedDir  = "out/encrypted"
+	decryptedDir  = "out/decrypted"
+	encryptedExt  = ".enc"
+	defaultKey128 = "000102030405060708090a0b0c0d0e0f"
 )
 
 var modeNames = map[string]modes.Mode{
@@ -42,6 +44,8 @@ type cipherOptions struct {
 	wiener, rsaAttack                    bool
 	modeName, paddingName, keyHex, ivHex string
 	rsaN, rsaD, rsaE                     string
+	blockBits                            int
+	gfModulus                            uint
 }
 
 var algorithms = map[string]func(cipherOptions) (FileCipher, error){
@@ -49,9 +53,10 @@ var algorithms = map[string]func(cipherOptions) (FileCipher, error){
 		return newSymmetricFileCipher(des.NewDES(), "0000000000000004", options)
 	},
 	"DEAL": func(options cipherOptions) (FileCipher, error) {
-		return newSymmetricFileCipher(deal.NewDEAL(), "000102030405060708090a0b0c0d0e0f", options)
+		return newSymmetricFileCipher(deal.NewDEAL(), defaultKey128, options)
 	},
-	"RSA": newRSAFileCipher,
+	"Rijndael": newRijndaelFileCipher,
+	"RSA":      newRSAFileCipher,
 }
 
 var paddingNames = map[string]paddings.Mode{
@@ -64,9 +69,11 @@ func main() {
 	wiener := flag.Bool("wiener", false, "generate a small odd d for a demonstration modulus")
 	modeName := flag.String("mode", "CBC", "cipher mode: ECB, CBC, PCBC, CFB, OFB, CTR, RandomDelta")
 	paddingName := flag.String("pad", "PKCS7", "padding: Zeros, ANSIX923, PKCS7, ISO10126")
-	algorithmName := flag.String("alg", "DES", "algorithm: DES, DEAL or RSA")
-	keyHex := flag.String("key", "", "key in hex (default: DES 0000000000000004, DEAL 000102030405060708090a0b0c0d0e0f; DEAL also takes 24 or 32 bytes)")
+	algorithmName := flag.String("alg", "DES", "algorithm: DES, DEAL, RSA or Rijndael")
+	keyHex := flag.String("key", "", "key in hex (DES: 8 bytes; DEAL and Rijndael: 16, 24 or 32 bytes, default 000102030405060708090a0b0c0d0e0f)")
 	ivHex := flag.String("iv", "", "initialization vector in hex, one block (default: 0123456789abcdef repeated to the block size)")
+	blockBits := flag.Int("block-bits", 128, "Rijndael block size in bits: 128, 192 or 256")
+	gfModulus := flag.Uint("gf-modulus", uint(rijndael.AESModulus), "Rijndael modulus in decimal or hex with 0x prefix")
 	rsaN := flag.String("rsa-n", "", "RSA modulus in decimal for -decrypt or -wiener")
 	rsaD := flag.String("rsa-d", "", "RSA private exponent in decimal for decryption")
 	rsaE := flag.String("rsa-e", "", "RSA public exponent in decimal for encryption")
@@ -82,6 +89,8 @@ func main() {
 		rsaN: *rsaN, rsaD: *rsaD,
 		rsaE:      *rsaE,
 		rsaAttack: *rsaAttack,
+		blockBits: *blockBits,
+		gfModulus: *gfModulus,
 	}
 	if err := run(*algorithmName, options); err != nil {
 		_, err = fmt.Fprintln(os.Stderr, "error:", err)
@@ -144,6 +153,22 @@ func generateSmallExponent(modulus string) error {
 	scaled.Mul(scaled, factor)
 	fmt.Printf("n = %s\nd = %s\n81*d^4 = %s < n\n", n, d, scaled)
 	return nil
+}
+
+func newRijndaelFileCipher(options cipherOptions) (FileCipher, error) {
+	switch options.blockBits {
+	case 128, 192, 256:
+	default:
+		return nil, fmt.Errorf("invalid Rijndael block length %d bits: want 128, 192 or 256", options.blockBits)
+	}
+	if options.gfModulus < 0x100 || options.gfModulus > 0x1ff {
+		return nil, fmt.Errorf("invalid Rijndael modulus %#x: want a degree-8 polynomial", options.gfModulus)
+	}
+	algorithm, err := rijndael.NewRijndael(options.blockBits/8, uint16(options.gfModulus))
+	if err != nil {
+		return nil, err
+	}
+	return newSymmetricFileCipher(algorithm, defaultKey128, options)
 }
 
 func newSymmetricFileCipher(algorithm cipher.SymmetricAlgorithm, defaultKey string, options cipherOptions) (FileCipher, error) {
