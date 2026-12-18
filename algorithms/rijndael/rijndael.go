@@ -88,23 +88,31 @@ func (p parameters) ExpandKey(key cipher.RoundKey) ([]cipher.RoundKey, error) {
 
 // region RoundOp
 
-func (p parameters) SubBytes(state []byte, inverse bool) {
-	box := &p.tables.forward
-	if inverse {
-		box = &p.tables.inverse
-	}
-	substituteBytes(state, box)
+func (p parameters) SubBytes(state []byte) {
+	substituteBytes(state, &p.tables.forward)
 }
 
-func (p parameters) MixColumns(state []byte, inverse bool) {
-	polynomial := MCStandard
-	if inverse {
-		polynomial = IMCStandard
-	}
-	p.tables.mixColumns(state, polynomial)
+func (p parameters) InverseSubBytes(state []byte) {
+	substituteBytes(state, &p.tables.inverse)
 }
 
-func (p parameters) ShiftRows(state []byte, inverse bool) {
+func (p parameters) MixColumns(state []byte) {
+	p.tables.mixColumns(state, MCStandard)
+}
+
+func (p parameters) InverseMixColumns(state []byte) {
+	p.tables.mixColumns(state, IMCStandard)
+}
+
+func (p parameters) ShiftRows(state []byte) {
+	p.shiftRows(state, false)
+}
+
+func (p parameters) InverseShiftRows(state []byte) {
+	p.shiftRows(state, true)
+}
+
+func (p parameters) shiftRows(state []byte, inverse bool) {
 	columns := len(state) / 4
 	var rotated [8]byte
 	for row := 1; row < 4; row++ {
@@ -127,31 +135,31 @@ func (p parameters) AddRoundKey(state []byte, key cipher.RoundKey) error {
 
 //endregion roundOp
 
-func (p parameters) EncryptRound(state []byte, keys []cipher.RoundKey, round int) error {
-	if round == 0 {
+func (p parameters) EncryptRound(state []byte, keys []cipher.RoundKey, roundNumber int) error {
+	if roundNumber == 0 {
 		if err := p.AddRoundKey(state, keys[0]); err != nil {
 			return err
 		}
 	}
 
-	p.SubBytes(state, false)
-	p.ShiftRows(state, false)
-	if round != len(keys)-2 {
-		p.MixColumns(state, false)
+	p.SubBytes(state)
+	p.ShiftRows(state)
+	if roundNumber != len(keys)-2 {
+		p.MixColumns(state)
 	}
-	return p.AddRoundKey(state, keys[round+1])
+	return p.AddRoundKey(state, keys[roundNumber+1])
 }
 
-func (p parameters) DecryptRound(state []byte, keys []cipher.RoundKey, round int) error {
-	if err := p.AddRoundKey(state, keys[round+1]); err != nil {
+func (p parameters) DecryptRound(state []byte, keys []cipher.RoundKey, roundNumber int) error {
+	if err := p.AddRoundKey(state, keys[roundNumber+1]); err != nil {
 		return err
 	}
-	if round != len(keys)-2 {
-		p.MixColumns(state, true)
+	if roundNumber != len(keys)-2 {
+		p.InverseMixColumns(state)
 	}
-	p.ShiftRows(state, true)
-	p.SubBytes(state, true)
-	if round == 0 {
+	p.InverseShiftRows(state)
+	p.InverseSubBytes(state)
+	if roundNumber == 0 {
 		return p.AddRoundKey(state, keys[0])
 	}
 	return nil
