@@ -151,16 +151,18 @@ func (p parameters) EncryptRound(state []byte, keys []cipher.RoundKey, roundNumb
 }
 
 func (p parameters) DecryptRound(state []byte, keys []cipher.RoundKey, roundNumber int) error {
-	if err := p.AddRoundKey(state, keys[roundNumber+1]); err != nil {
-		return err
-	}
-	if roundNumber != len(keys)-2 {
-		p.InverseMixColumns(state)
+	if roundNumber == len(keys)-2 {
+		if err := p.AddRoundKey(state, keys[roundNumber+1]); err != nil {
+			return err
+		}
 	}
 	p.InverseShiftRows(state)
 	p.InverseSubBytes(state)
-	if roundNumber == 0 {
-		return p.AddRoundKey(state, keys[0])
+	if err := p.AddRoundKey(state, keys[roundNumber]); err != nil {
+		return err
+	}
+	if roundNumber != 0 {
+		p.InverseMixColumns(state)
 	}
 	return nil
 }
