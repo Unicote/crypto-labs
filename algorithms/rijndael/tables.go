@@ -18,32 +18,61 @@ type roundTables struct {
 }
 
 func newRoundTables(modulus uint16) (*roundTables, error) {
-	field := gf256.Field{}
+	inverses, err := inverseElements(modulus)
+	if err != nil {
+		return nil, err
+	}
 	tables := new(roundTables)
+	tables.forward = newSBox(&inverses)
+	tables.inverse = newInverseSBox(&inverses)
+	if err := tables.initProducts(modulus); err != nil {
+		return nil, err
+	}
+	return tables, nil
+}
+
+func inverseElements(modulus uint16) ([256]byte, error) {
+	field := gf256.Field{}
 	var inverses [256]byte
 	for i := 1; i < len(inverses); i++ {
 		inverse, err := field.Inverse(byte(i), modulus)
 		if err != nil {
-			return nil, err
+			return inverses, err
 		}
 		inverses[i] = inverse
 	}
-	for i, inverse := range inverses {
-		tables.forward[i] = inverse ^ bits.RotateLeft8(inverse, 1) ^ bits.RotateLeft8(inverse, 2) ^ bits.RotateLeft8(inverse, 3) ^ bits.RotateLeft8(inverse, 4) ^ 0x63
-		value := byte(i)
-		tables.inverse[i] = inverses[bits.RotateLeft8(value, 1)^bits.RotateLeft8(value, 3)^bits.RotateLeft8(value, 6)^0x05]
-	}
+	return inverses, nil
+}
 
+func newSBox(inverses *[256]byte) [256]byte {
+	var box [256]byte
+	for i, inverse := range inverses {
+		box[i] = inverse ^ bits.RotateLeft8(inverse, 1) ^ bits.RotateLeft8(inverse, 2) ^ bits.RotateLeft8(inverse, 3) ^ bits.RotateLeft8(inverse, 4) ^ 0x63
+	}
+	return box
+}
+
+func newInverseSBox(inverses *[256]byte) [256]byte {
+	var box [256]byte
+	for i := range box {
+		value := byte(i)
+		box[i] = inverses[bits.RotateLeft8(value, 1)^bits.RotateLeft8(value, 3)^bits.RotateLeft8(value, 6)^0x05]
+	}
+	return box
+}
+
+func (tables *roundTables) initProducts(modulus uint16) error {
+	field := gf256.Field{}
 	for _, coefficient := range []byte{1, 2, 3, 9, 11, 13, 14} {
 		for i := range tables.products[coefficient] {
 			product, err := field.Multiply(coefficient, byte(i), modulus)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			tables.products[coefficient][i] = product
 		}
 	}
-	return tables, nil
+	return nil
 }
 
 func (tables *roundTables) mixColumns(state []byte, polynomial [4]byte) {

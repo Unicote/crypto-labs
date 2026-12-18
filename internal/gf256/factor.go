@@ -15,76 +15,23 @@ func (Field) Factor(polynomial *big.Int) ([]*big.Int, error) {
 }
 
 func factor(polynomial *big.Int, factors []*big.Int) []*big.Int {
-	switch polynomial.BitLen() {
-	case 1: // The unit has no irreducible factors.
+	if polynomial.BitLen() <= 1 {
 		return factors
-	case 2:
+	}
+	divisor := findDivisor(polynomial)
+	if divisor == nil {
 		return append(factors, new(big.Int).Set(polynomial))
-	}
-
-	derivative := new(big.Int)
-	for bit := 1; bit < polynomial.BitLen(); bit += 2 {
-		derivative.SetBit(derivative, bit-1, polynomial.Bit(bit))
-	}
-	if derivative.Sign() == 0 {
-		root := new(big.Int)
-		for bit := 0; bit < polynomial.BitLen(); bit += 2 {
-			root.SetBit(root, bit/2, polynomial.Bit(bit))
-		}
-		for _, term := range factor(root, nil) {
-			factors = append(factors, term, new(big.Int).Set(term))
-		}
-		return factors
-	}
-
-	divisor := polynomialGCD(polynomial, derivative)
-	if divisor.BitLen() == 1 {
-		divisor = berlekampDivisor(polynomial)
-		if divisor == nil {
-			return append(factors, new(big.Int).Set(polynomial))
-		}
 	}
 	quotient, _ := dividePolynomial(polynomial, divisor)
 	return factor(quotient, factor(divisor, factors))
 }
 
-func berlekampDivisor(polynomial *big.Int) *big.Int {
-	degree := polynomial.BitLen() - 1
-	rows := make([]big.Int, degree)
-	power := big.NewInt(1)
-	var multiple big.Int
-	for column := range degree {
-		for row := 0; row < power.BitLen(); row++ {
-			rows[row].SetBit(&rows[row], column, power.Bit(row))
-		}
-		rows[column].SetBit(&rows[column], column, rows[column].Bit(column)^1)
-		power.Lsh(power, 2)
-		for shift := power.BitLen() - polynomial.BitLen(); shift >= 0; shift = power.BitLen() - polynomial.BitLen() {
-			power.Xor(power, multiple.Lsh(polynomial, uint(shift)))
-		}
-	}
-
-	pivots := make([]int, 0, degree)
-	for column := 1; column < degree; column++ {
-		rank := len(pivots)
-		pivot := rank
-		for pivot < degree && rows[pivot].Bit(column) == 0 {
-			pivot++
-		}
-		if pivot == degree {
-			solution := new(big.Int)
-			solution.SetBit(solution, column, 1)
-			for row, pivotColumn := range pivots {
-				solution.SetBit(solution, pivotColumn, rows[row].Bit(column))
-			}
-			return polynomialGCD(polynomial, solution)
-		}
-		rows[rank], rows[pivot] = rows[pivot], rows[rank]
-		pivots = append(pivots, column)
-		for row := range rows {
-			if row != rank && rows[row].Bit(column) != 0 {
-				rows[row].Xor(&rows[row], &rows[rank])
-			}
+func findDivisor(polynomial *big.Int) *big.Int {
+	one := big.NewInt(1)
+	for divisor := big.NewInt(2); divisor.BitLen()-1 <= (polynomial.BitLen()-1)/2; divisor.Add(divisor, one) {
+		_, remainder := dividePolynomial(polynomial, divisor)
+		if remainder.Sign() == 0 {
+			return divisor
 		}
 	}
 	return nil
@@ -100,10 +47,3 @@ func dividePolynomial(dividend, divisor *big.Int) (quotient, remainder *big.Int)
 	return quotient, remainder
 }
 
-func polynomialGCD(a, b *big.Int) *big.Int {
-	for b.Sign() != 0 {
-		_, remainder := dividePolynomial(a, b)
-		a, b = b, remainder
-	}
-	return a
-}
