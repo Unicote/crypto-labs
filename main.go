@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"crypto/rand"
 	"encoding/hex"
 	"flag"
 	"fmt"
+	"io"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -12,16 +14,45 @@ import (
 
 	"github.com/ariollex/crypto/algorithms/deal"
 	"github.com/ariollex/crypto/algorithms/des"
+	"github.com/ariollex/crypto/algorithms/diffiehellman"
 	"github.com/ariollex/crypto/algorithms/rc5"
 	"github.com/ariollex/crypto/algorithms/rijndael"
 	"github.com/ariollex/crypto/algorithms/rsa"
 	"github.com/ariollex/crypto/algorithms/serpent"
 	"github.com/ariollex/crypto/attacks/wiener"
-	"github.com/ariollex/crypto/internal/cipher/modes"
 	"github.com/ariollex/crypto/cipher"
+	"github.com/ariollex/crypto/internal/cipher/modes"
 	"github.com/ariollex/crypto/internal/cipher/paddings"
 	"github.com/ariollex/crypto/internal/numtheory"
 )
+
+func printPrimitiveRoots(output io.Writer, first, last int) error {
+	if first < 2 || last < first {
+		return fmt.Errorf("invalid modulus range")
+	}
+	writer := bufio.NewWriter(output)
+	for n := first; ; n++ {
+		roots, err := numtheory.PrimitiveRoots(big.NewInt(int64(n)))
+		if err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintf(writer, "%d:", n); err != nil {
+			return err
+		}
+		for _, root := range roots {
+			if _, err := fmt.Fprintf(writer, " %s", root); err != nil {
+				return err
+			}
+		}
+		if _, err := fmt.Fprintf(writer, " (count: %d)\n", len(roots)); err != nil {
+			return err
+		}
+		if n == last {
+			break
+		}
+	}
+	return writer.Flush()
+}
 
 const (
 	samplesDir    = "tests/testdata"
@@ -92,7 +123,35 @@ func main() {
 	rsaD := flag.String("rsa-d", "", "RSA private exponent in decimal for decryption")
 	rsaE := flag.String("rsa-e", "", "RSA public exponent in decimal for encryption")
 	rsaAttack := flag.Bool("rsa-attack", false, "RSA wiener attack")
+	primitiveRoots := flag.Bool("primitive-roots", false, "find all primitive roots")
+	n := flag.Int("n", 0, "modulus for primitive roots (0: demonstrate the full range)")
+	rootsLimit := flag.Int("roots-limit", 100000, "upper modulus for primitive root demonstration")
+	dh := flag.Bool("dh", false, "run Diffie-Hellman between two processes")
+	dhRole := flag.String("dh-role", "", "Diffie-Hellman process role: alice or bob")
+	dhBits := flag.Int("dh-bits", diffiehellman.DefaultBits, "Diffie-Hellman modulus size in bits")
+	dhKeyBits := flag.Int("dh-key-bits", 0, "Diffie-Hellman symmetric key size in bits")
 	flag.Parse()
+
+	if *primitiveRoots || *dh || *dhRole != "" {
+		var err error
+		switch {
+		case *primitiveRoots:
+			first, last := 2, *rootsLimit
+			if *n != 0 {
+				first, last = *n, *n
+			}
+			err = printPrimitiveRoots(os.Stdout, first, last)
+		case *dhRole != "":
+			err = runDHParticipant(*dhRole, *algorithmName, *dhBits, *dhKeyBits, os.Stdin, os.Stdout, os.Stderr)
+		case *dh:
+			err = runDHDemo(*algorithmName, *dhBits, *dhKeyBits)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	options := cipherOptions{
 		encrypt:  *encrypt,
