@@ -63,17 +63,17 @@ func (p parameters) ExpandKey(key cipher.RoundKey) ([]cipher.RoundKey, error) {
 	rcon := byte(1)
 	for word := nk; word < len(schedule)/4; word++ {
 		offset := word * 4
-		temp := [4]byte(schedule[offset-4 : offset])
+		lastWord := [4]byte(schedule[offset-4 : offset])
 		switch {
 		case word%nk == 0:
-			temp = [4]byte{temp[1], temp[2], temp[3], temp[0]}
-			substituteBytes(temp[:], &p.tables.forward)
-			temp[0] ^= rcon
+			lastWord = [4]byte{lastWord[1], lastWord[2], lastWord[3], lastWord[0]}
+			p.SubBytes(lastWord[:])
+			lastWord[0] ^= rcon
 			rcon = p.tables.products[2][rcon]
 		case nk == 8 && word%nk == 4:
-			substituteBytes(temp[:], &p.tables.forward)
+			p.SubBytes(lastWord[:])
 		}
-		for i, value := range temp {
+		for i, value := range lastWord {
 			schedule[offset+i] = schedule[offset-4*nk+i] ^ value
 		}
 	}
