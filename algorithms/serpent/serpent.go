@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"math/bits"
 
-	"github.com/ariollex/crypto/internal/bitops"
 	"github.com/ariollex/crypto/cipher"
+	"github.com/ariollex/crypto/internal/bitops"
 	"github.com/ariollex/crypto/internal/spnetwork"
 )
 
@@ -57,7 +57,7 @@ func (parameters) ExpandKey(key cipher.RoundKey) ([]cipher.RoundKey, error) {
 	return roundKeys, nil
 }
 
-func (parameters) EncryptRound(state []byte, keys []cipher.RoundKey, round int) error {
+func (p parameters) EncryptRound(state []byte, keys []cipher.RoundKey, round int) error {
 	if err := bitops.XOR(state, keys[round]); err != nil {
 		return err
 	}
@@ -67,12 +67,12 @@ func (parameters) EncryptRound(state []byte, keys []cipher.RoundKey, round int) 
 		return nil
 	}
 	writeWords(state, words)
-	return bitops.XOR(state, keys[rounds])
+	return p.KeyMixing(state, keys[round])
 }
 
-func (parameters) DecryptRound(state []byte, keys []cipher.RoundKey, round int) error {
+func (p parameters) DecryptRound(state []byte, keys []cipher.RoundKey, round int) error {
 	if round == rounds-1 {
-		if err := bitops.XOR(state, keys[rounds]); err != nil {
+		if err := p.KeyMixing(state, keys[rounds]); err != nil {
 			return err
 		}
 	}
@@ -81,7 +81,7 @@ func (parameters) DecryptRound(state []byte, keys []cipher.RoundKey, round int) 
 		words = inverseLinearTransform(words)
 	}
 	writeWords(state, applySBox(words, &inverseSBoxes[round%8]))
-	return bitops.XOR(state, keys[round])
+	return p.KeyMixing(state, keys[round])
 }
 
 func readWords(state []byte) [4]uint32 {
@@ -99,6 +99,11 @@ func writeWords(state []byte, words [4]uint32) {
 	}
 }
 
+func (p parameters) KeyMixing(state []byte, key cipher.RoundKey) error {
+	return bitops.XOR(state, key)
+}
+
+// #region LT
 func linearTransform(words [4]uint32) [4]uint32 {
 	x0, x1, x2, x3 := words[0], words[1], words[2], words[3]
 	x0 = bits.RotateLeft32(x0, 13)
@@ -128,3 +133,5 @@ func inverseLinearTransform(words [4]uint32) [4]uint32 {
 	x0 = bits.RotateLeft32(x0, -13)
 	return [4]uint32{x0, x1, x2, x3}
 }
+
+//#endregion LT
