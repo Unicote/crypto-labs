@@ -47,7 +47,7 @@ func multiply(a, b byte, modulus uint16) byte {
 		if b&1 != 0 {
 			result ^= a
 		}
-		highBit := a & 0x80
+		highBit := a & 0b10000000
 		a <<= 1
 		if highBit != 0 {
 			a ^= byte(modulus)
@@ -58,7 +58,7 @@ func multiply(a, b byte, modulus uint16) byte {
 }
 
 func (Field) IsIrreducible(modulus uint16) bool {
-	if modulus < 0x100 || modulus > 0x1ff || modulus&1 == 0 {
+	if modulus < 0b1_0000_0000 || modulus > 0b1_1111_1111 || modulus&1 == 0 {
 		return false
 	}
 	polynomial := modulus
